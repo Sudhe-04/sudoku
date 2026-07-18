@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sudoku</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #f4f4f4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px;
+  }
+  h1 {
+    margin-bottom: 10px;
+  }
+  #controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  select, button {
+    padding: 8px 14px;
+    font-size: 14px;
+    border-radius: 6px;
+    border: 1px solid #999;
+    background: white;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #eee;
+  }
+  #status {
+    min-height: 20px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    color: #444;
+  }
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(9, 44px);
+    grid-template-rows: repeat(9, 44px);
+    border: 3px solid #222;
+    background: #222;
+    gap: 1px;
+  }
+  #grid input {
+    width: 44px;
+    height: 44px;
+    text-align: center;
+    font-size: 20px;
+    border: none;
+    box-sizing: border-box;
+    background: white;
+  }
+  #grid input:disabled {
+    background: #e0e0e0;
+    font-weight: bold;
+    color: #111;
+  }
+  #grid input.correct {
+    color: green;
+  }
+  #grid input.wrong {
+    color: red;
+  }
+  #grid input.hint {
+    color: #0066cc;
+  }
+  #grid input:focus {
+    outline: 2px solid #0066cc;
+  }
+  .thick-right {
+    border-right: 3px solid #222 !important;
+  }
+  .thick-bottom {
+    border-bottom: 3px solid #222 !important;
+  }
+</style>
+</head>
+<body>
+
+<h1>Sudoku</h1>
+
+<div id="controls">
+  <select id="diff">
+    <option value="easy">Easy</option>
+    <option value="medium" selected>Medium</option>
+    <option value="hard">Hard</option>
+  </select>
+  <button id="newBtn">New puzzle</button>
+  <button id="hintBtn">Hint</button>
+  <button id="checkBtn">Check</button>
+  <button id="resetBtn">Reset</button>
+  <button id="solveBtn">Reveal solution</button>
+</div>
+
+<div id="status"></div>
+<div id="grid"></div>
+
+<script>
+(function () {
+  const N = 9;
+
+  function emptyBoard() {
+    return Array.from({ length: N }, () => Array(N).fill(0));
+  }
+
+  function isValid(b, r, c, v) {
+    for (let i = 0; i < N; i++) {
+      if (b[r][i] === v) return false;
+      if (b[i][c] === v) return false;
+    }
+    const sr = r - (r % 3), sc = c - (c % 3);
+    for (let i = sr; i < sr + 3; i++)
+      for (let j = sc; j < sc + 3; j++)
+        if (b[i][j] === v) return false;
+    return true;
+  }
+
+  function findEmpty(b) {
+    for (let r = 0; r < N; r++)
+      for (let c = 0; c < N; c++)
+        if (b[r][c] === 0) return [r, c];
+    return null;
+  }
+
+  function shuffledNums() {
+    const a = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function solveBoard(b) {
+    const e = findEmpty(b);
+    if (!e) return true;
+    const [r, c] = e;
+    for (const v of shuffledNums()) {
+      if (isValid(b, r, c, v)) {
+        b[r][c] = v;
+        if (solveBoard(b)) return true;
+        b[r][c] = 0;
+      }
+    }
+    return false;
+  }
+
+  function countSolutions(b, limit) {
+    const e = findEmpty(b);
+    if (!e) return 1;
+    const [r, c] = e;
+    let count = 0;
+    for (let v = 1; v <= 9; v++) {
+      if (isValid(b, r, c, v)) {
+        b[r][c] = v;
+        count += countSolutions(b, limit);
+        b[r][c] = 0;
+        if (count >= limit) break;
+      }
+    }
+    return count;
+  }
+
+  function generateFull() {
+    const b = emptyBoard();
+    solveBoard(b);
+    return b;
+  }
+
+  function cloneBoard(b) {
+    return b.map(row => row.slice());
+  }
+
+  function generatePuzzle(diff) {
+    const clueMap = { easy: 38, medium: 32, hard: 26 };
+    const clues = clueMap[diff] || 32;
+    const full = generateFull();
+    const puzzle = cloneBoard(full);
+    const cells = [];
+    for (let r = 0; r < N; r++)
+      for (let c = 0; c < N; c++)
+        cells.push([r, c]);
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+    let removed = 0;
+    const toRemove = 81 - clues;
+    for (const [r, c] of cells) {
+      if (removed >= toRemove) break;
+      const backup = puzzle[r][c];
+      puzzle[r][c] = 0;
+      const test = cloneBoard(puzzle);
+      if (countSolutions(test, 2) !== 1) {
+        puzzle[r][c] = backup;
+      } else {
+        removed++;
+      }
+    }
+    return { puzzle, full };
+  }
+
+  let solution = null;
+  let puzzle = null;
+
+  const gridEl = document.getElementById('grid');
+  const statusEl = document.getElementById('status');
+
+  function buildGrid() {
+    gridEl.innerHTML = '';
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const cell = document.createElement('input');
+        cell.setAttribute('inputmode', 'numeric');
+        cell.setAttribute('maxlength', '1');
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+
+        if (c === 2 || c === 5) cell.classList.add('thick-right');
+        if (r === 2 || r === 5) cell.classList.add('thick-bottom');
+
+        const val = puzzle[r][c];
+        if (val !== 0) {
+          cell.value = val;
+          cell.disabled = true;
+        } else {
+          cell.addEventListener('input', function (e) {
+            const v = e.target.value.replace(/[^1-9]/g, '');
+            e.target.value = v.slice(-1);
+            e.target.classList.remove('correct', 'wrong', 'hint');
+          });
+        }
+        gridEl.appendChild(cell);
+      }
+    }
+  }
+
+  function newPuzzle() {
+    const diff = document.getElementById('diff').value;
+    statusEl.textContent = 'Generating a ' + diff + ' puzzle...';
+    setTimeout(function () {
+      const result = generatePuzzle(diff);
+      puzzle = result.puzzle;
+      solution = result.full;
+      buildGrid();
+      statusEl.textContent = 'Good luck! Fill in the empty cells.';
+    }, 10);
+  }
+
+  document.getElementById('newBtn').addEventListener('click', newPuzzle);
+
+  document.getElementById('checkBtn').addEventListener('click', function () {
+    const inputs = gridEl.querySelectorAll('input');
+    let allFilled = true, allCorrect = true;
+    inputs.forEach(function (inp) {
+      if (inp.disabled) return;
+      const r = parseInt(inp.dataset.r), c = parseInt(inp.dataset.c);
+      if (!inp.value) { allFilled = false; return; }
+      inp.classList.remove('correct', 'wrong', 'hint');
+      if (parseInt(inp.value) === solution[r][c]) {
+        inp.classList.add('correct');
+      } else {
+        inp.classList.add('wrong');
+        allCorrect = false;
+      }
+    });
+    if (!allFilled) {
+      statusEl.textContent = 'Correct entries are green, wrong ones red. Keep going.';
+    } else if (allCorrect) {
+      statusEl.textContent = 'Solved it! Nice work.';
+    } else {
+      statusEl.textContent = 'Some entries are off, marked in red. Keep trying.';
+    }
+  });
+
+  document.getElementById('hintBtn').addEventListener('click', function () {
+    const inputs = Array.from(gridEl.querySelectorAll('input')).filter(function (inp) {
+      return !inp.disabled && !inp.value;
+    });
+    if (inputs.length === 0) {
+      statusEl.textContent = 'No empty cells left for a hint.';
+      return;
+    }
+    const pick = inputs[Math.floor(Math.random() * inputs.length)];
+    const r = parseInt(pick.dataset.r), c = parseInt(pick.dataset.c);
+    pick.value = solution[r][c];
+    pick.classList.add('hint');
+    statusEl.textContent = 'Hint placed at row ' + (r + 1) + ', column ' + (c + 1) + '.';
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function () {
+    buildGrid();
+    statusEl.textContent = 'Board reset to the original puzzle.';
+  });
+
+  document.getElementById('solveBtn').addEventListener('click', function () {
+    const inputs = gridEl.querySelectorAll('input');
+    inputs.forEach(function (inp) {
+      const r = parseInt(inp.dataset.r), c = parseInt(inp.dataset.c);
+      if (!inp.disabled) {
+        inp.value = solution[r][c];
+        inp.classList.remove('correct', 'wrong');
+      }
+    });
+    statusEl.textContent = 'Solution revealed.';
+  });
+
+  newPuzzle();
+})();
+</script>
+
+</body>
+</html>
